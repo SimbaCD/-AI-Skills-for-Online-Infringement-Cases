@@ -1,8 +1,16 @@
 # 网络侵权纠纷办案工具套件
 
-[下载最新版本](https://github.com/SimbaCD/-AI-Skills-for-Online-Infringement-Cases/releases/latest) · [运行环境](THIRD_PARTY.md) · [版本记录](CHANGELOG.md) · [使用许可](LICENSE.md)
-
 本套件供律师办理网络名誉权等侵权纠纷，包含 **6 个 Skill 和 15 份 Word 模板**。各项功能可单独使用，也可按办案进程组合使用。
+
+## 安装
+
+将下面这段话发给支持 Agent Skills、能联网并可在本机执行命令的 AI 助手。
+
+> 请从 https://github.com/SimbaCD/-AI-Skills-for-Online-Infringement-Cases 安装网络侵权纠纷办案工具套件。按仓库的《安装与首次设置》安装全部六个 Skill，沿用已有配置，帮我补齐并测试所需工具。需要我选择的事项请集中询问。
+
+助手会检查文书处理、文字识别、视频抽帧、语音转写和法律检索工具。你可以选择使用公开资料或接入已有的法律数据库账号。请在客户端或服务商页面完成授权，勿在对话中发送密钥。
+
+[安装与首次设置](skills/net-intake/references/安装配置.md)涵盖 Codex、Claude Code、Gemini CLI、Cursor 和 VS Code 中的 GitHub Copilot。若助手无法访问 GitHub，可[下载压缩包](https://github.com/SimbaCD/-AI-Skills-for-Online-Infringement-Cases/releases/latest)，解压后将目录交给助手，按同一指引安装。
 
 ## 主要功能
 
@@ -13,13 +21,7 @@
 5. **发布者身份调查**　拟订调查方案并准备平台诉讼材料。根据回函评估追加被告或另案起诉的可行性。
 6. **起诉与举证**　起草民事起诉状和证据目录。律师审定目录后，生成 PDF 证据册并回填页码。
 
-## 安装与使用
-
-下载并解压 **Source code (zip)**。将解压目录交给支持 Agent Skills 和本地脚本执行的 AI 助手，发送以下指令。
-
-> 请按照套件的《安装与首次设置》安装六个 Skill，检查已有工具，帮我完成首次配置。
-
-助手会按需[安装和试用](skills/net-intake/references/安装配置.md)文书、文字识别、视频抽帧和语音转写工具。法律检索优先沿用已有服务，也可选择公开资料或接入北大法宝、元典。请在服务商或客户端完成授权，勿在对话中发送密钥。
+## 使用示例
 
 安装后新建对话，直接交办任务。
 
@@ -34,3 +36,5 @@
 律师和律师事务所可免费使用本套件办理收费或公益案件。转售、对外打包分发、为第三方提供商业部署或对外提供工具服务，须另行取得书面授权。详见[使用许可协议](LICENSE.md)。
 
 © 2026 杜思敏、大成（仅限双方共有的参赛成果）。署名权归作者。
+
+[运行环境](THIRD_PARTY.md) · [版本记录](CHANGELOG.md) · [使用许可](LICENSE.md)

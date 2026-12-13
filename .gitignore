@@ -55,6 +55,9 @@
 !/skills/net-intake/scripts/media_index.py
 !/skills/net-intake/scripts/read_video.py
 !/skills/net-intake/scripts/read_xhs.py
+!/skills/net-intake/references/安装配置.md
+!/skills/net-intake/scripts/setup_tools.py
+!/skills/net-intake/scripts/setup_mcp.py
 !/skills/net-intake/scripts/update_manager.py
 !/skills/net-intake/SKILL.md
 !/skills/net-notice/assets/平台律师函模板.docx

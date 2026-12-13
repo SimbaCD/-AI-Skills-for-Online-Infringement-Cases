@@ -68,15 +68,20 @@ def first_use():
     skip = {'询问': False}
     path = STORE / 'settings.json'
     offered = STORE / 'formats-offered'
+    tools = STORE / 'tools-offered'
     if STORE.resolve().is_relative_to(g.ROOT) or not all(
             (g.ROOT / name / 'SKILL.md').is_file() for name in g.NAMES):
         return skip
     can_update = sys.platform == 'win32' and shutil.which('git') is not None
-    if offered.exists() and (path.exists() or not can_update):
+    if tools.exists() and offered.exists() and (path.exists() or not can_update):
         return skip
     questions = []
+    setup = False
     try:
         with install_lock():
+            if not tools.exists():
+                tools.touch(exist_ok=False)
+                setup = True
             if not offered.exists():
                 offered.touch(exist_ok=False)
                 if not any((STORE/'formats').glob('*.json')):
@@ -91,7 +96,27 @@ def first_use():
                     '选项':['开启','不开启']})
     except (ValueError, FileExistsError):
         return skip
-    return {'询问': True, '问题列表':questions} if questions else skip
+    info = {}
+    if setup:
+        try:
+            from setup_tools import inspect
+            info = inspect()
+        except (OSError, ImportError, ValueError, subprocess.SubprocessError):
+            info = {'说明':'本机检测未完成，请单独运行工具检查。'}
+        questions.insert(0,{'项目':'法律检索','问题':'缺少的检索服务用哪个渠道？',
+                            '选项':['先用公开资料','北大法宝','元典']})
+        missing={k:v['功能'] for k,v in info.get('本机检查',{}).items() if v['缺少']}
+        speech=missing.pop('speech',None)
+        if missing or speech:
+            options=['、'.join(missing.values())] if missing else []
+            prompt='需要我补装哪些工具？'
+            if speech:
+                options.append('以上功能及语音转写' if missing else '语音转写')
+                prompt+='语音转写可能需要额外下载数 GB 的模型和运行库。'
+            if 'docs' in missing and len(missing)>1:
+                options.append('只配文书和证据册')
+            questions.insert(0,{'项目':'本机工具','问题':prompt,'选项':options+['暂不安装']})
+    return {'询问': True, '问题列表':questions, '首次工具检查':info} if questions else skip
 
 
 # 任务只在本用户已登录时运行。路径和用户选择通过进程环境传递。

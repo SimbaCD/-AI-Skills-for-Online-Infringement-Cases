@@ -1,0 +1,23 @@
+name: 使用问题与故障反馈
+description: 向作者反馈套件安装或使用中的问题
+body:
+  - type: markdown
+    attributes:
+      value: |
+        这里是公开页面。请勿上传案卷、截图、录屏或日志。
+        可以先对助手说“帮我诊断网络侵权套件，生成脱敏反馈”，核对后将正文粘贴到下方。
+  - type: textarea
+    id: description
+    attributes:
+      label: 遇到的问题
+      description: 请说明使用了哪项功能、预期结果和实际现象。可以附上助手整理的技术摘要。
+      placeholder: 例如，制作证据册时，PDF 已生成，但 Word 目录没有回填页码。
+    validations:
+      required: true
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: 提交前核对
+      options:
+        - label: 我已检查标题和正文，确认没有案情、身份信息、文件路径、账号或密钥等不宜公开的内容。
+          required: true

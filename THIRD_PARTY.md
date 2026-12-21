@@ -4,7 +4,7 @@
 
 ## 本地运行环境
 
-- 检查版本和安装更新使用本机 [Git](https://git-scm.com/) 和 Python 标准库。可选的定期检查使用 Windows 任务计划程序、Windows PowerShell 和桌面提示框。
+- 套件通过 [GitHub Releases API](https://docs.github.com/en/rest/releases/releases) 查询正式发布。检查版本和安装更新使用本机 [Git](https://git-scm.com/) 和 Python 标准库。可选的定期检查使用 Windows 任务计划程序、Windows PowerShell 和桌面提示框。
 - 文书和证据册使用 [python-docx](https://github.com/python-openxml/python-docx)、[lxml](https://lxml.de/)、[pypdf](https://github.com/py-pdf/pypdf)、[ReportLab](https://pypi.org/project/reportlab/) 和 [Pillow](https://python-pillow.org/)。
 - PDF 文字提取和页面渲染使用 [pypdfium2](https://github.com/pypdfium2-team/pypdfium2#licensing)。安装包内的 PDFium 及其组成部分另有许可，见相应版本附带的声明。
 - 视频与音频处理可调用 [FFmpeg 和 FFprobe](https://ffmpeg.org/legal.html)。图片文字识别使用 [RapidOCR](https://github.com/RapidAI/RapidOCR) 和 [ONNX Runtime](https://onnxruntime.ai/)。语音转写使用 [Whisper](https://github.com/openai/whisper) 和 [PyTorch](https://pytorch.org/)。识别模型须另行取得。

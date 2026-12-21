@@ -12,13 +12,17 @@ from zipfile import ZipFile
 from docx import Document
 from docx.text.paragraph import Paragraph
 
-load_template = Document
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]/"net-intake"/"scripts"))
+from user_templates import select
+
+def load_template(path):
+    return Document(select(path))
 
 NAMES = {"禁令": "人格权侵害禁令申请书", "诉前": "诉前行为保全申请书", "诉中": "诉中行为保全申请书"}
 LAW = {"禁令": "第九百九十七条", "诉前": "第一百零四条", "诉中": "第一百零三条"}
 COMMON = {"程序","申请人","被申请人","代理人","请求事项","争议经过","行为依据","损害及措施","法院","审阅稿法院留空","署名","日期","附件","结语"}
 BAD = re.compile(r"待补(?:充|正)?(?:[：:】〕。，\s]|$)|日期待补|待核实|待核(?:[：:】〕。，\s]|$)|待确认|待填写|请填写|待完善|待提供|证据缺口|起草提示|仅供参考|(?<!\w)XXX(?!\w)|×{2,}|<(?:姓名|主体|法院|署名|身份|住所|日期|联系方式|账号|请填)[^>]*>|\{\{.+?\}\}|【(?:请填|待填|待补|待核).*?】")
-NUM = re.compile(r"^\s*(?:[一二三四五六七八九十百]+[、.]|[0-9]+[.、．]|[（(][0-9一二三四五六七八九十]+[）)])")
+NUM = re.compile(r"^\s*(?:[一二三四五六七八九十百]+[、.]|[0-9]+(?:、|[.．](?![0-9]))|[（(][0-9一二三四五六七八九十]+[）)])")
 
 def check(ok, message):
     if not ok:
@@ -43,6 +47,20 @@ def number(n):
     check(0 < n < 100, "多人或多项申请超出内置编号范围，请按本案格式编排")
     words="零一二三四五六七八九"
     return words[n] if n<10 else (words[n//10] if n>=20 else "")+"十"+(words[n%10] if n%10 else "")
+
+def numbered(items, *, complaint=False):
+    marks = [NUM.match(x) for x in items]
+    bodies = [(x[m.end():] if m else x).strip() for x, m in zip(items, marks)]
+    check(all(bodies) and len(set(bodies)) == len(items), "请求为空或存在重复")
+    if any(marks):
+        check(all(marks), "请求中有的带序号、有的不带，请先核对")
+        serials = [m[0].strip().strip("（(）)、.．") for m in marks]
+        check(len(set(serials)) == len(serials), "请求编号重复，请先核对")
+        return items
+    if complaint:
+        return [f"{i}.{x}" for i, x in enumerate(items, 1)]
+    return items if len(items) == 1 else [number(i)+"、"+x for i, x in enumerate(items, 1)]
+
 
 def court_name(data):
     blank=data.get("审阅稿法院留空",False)
@@ -130,21 +148,21 @@ def render(data):
         remove(name_slot); remove(info_slot)
         if role=="申请人":replace(slots["〔代理人信息〕"],lines(data,"代理人",False))
     idx=next(i for i,p in enumerate(pp) if p.text=="请求事项：")
-    req=lines(data,"请求事项")
-    check(len(req)==len(set(req)), "请求事项存在重复")
-    check(not any(NUM.match(x) for x in req),"请求由程序统一编号，请去掉手工序号")
+    req=numbered(lines(data,"请求事项"))
     expected.append("请求事项：")
-    replace(pp[idx+1],[(number(i)+"、" if len(req)>1 else "")+x for i,x in enumerate(req,1)])
+    replace(pp[idx+1],req)
     expected.append("事实和理由：")
     keys=(["在审案件"] if kind=="诉中" else [])+["争议经过","行为依据","损害及措施"]+(["担保"] if kind!="禁令" else [])
     check(len(pp[idx+3:-5])==len(keys),"模板段落与本程序不符")
     for p,k in zip(pp[idx+3:-5],keys):
         values=lines(data,k,k!="担保" or kind=="诉前")
         if k=="担保" and kind=="诉前":
-            check(not any(re.search("未提供|尚未|拟申请|免予担保|无须担保|无需担保|愿意提供|愿按|将按",v) for v in values),"核实诉前担保的实际安排，不能仅写意向或免保")
+            if any(re.search("未提供|尚未|拟申请|免予担保|无须担保|无需担保|愿意提供|愿按|将按",v) for v in values):
+                print("请结合上下文核实诉前担保的实际安排及证明材料。", file=sys.stderr)
         replace(p,values)
     conclusion=line(data.get("结语",pp[-5].text),"结语")
-    check(LAW[kind] in conclusion and not any(v in conclusion for k,v in LAW.items() if k!=kind),"结语须核对所选程序的法律依据")
+    if LAW[kind] not in conclusion or any(v in conclusion for k,v in LAW.items() if k!=kind):
+        print("结语与内置条文表述不同，请核对程序和法律依据。已保留原文。", file=sys.stderr)
     pp[-5].runs[0].text=conclusion
     expected.extend([conclusion,"此致"])
     court=court_name(data)

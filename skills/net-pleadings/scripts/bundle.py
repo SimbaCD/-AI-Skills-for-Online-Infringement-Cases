@@ -237,6 +237,12 @@ def build(manifest_path, output_dir):
 def validate(map_path, filled_catalog=None):
     map_path = Path(map_path).resolve()
     m = load(map_path)
+    sources = m.get("sources")
+    used = {page["path"] for entry in m["entries"] for page in entry["source_pages"]}
+    require(isinstance(sources, dict) and used and set(sources) == used,
+            "原件记录与逐页来源不一致，请重新核实编排清单。")
+    for path, sha in sources.items():
+        checked_file(map_path.parent, {"path": path, "sha256": sha})
     pdf = checked_file(map_path.parent, m["bundle"])
     reader = PdfReader(pdf)
     require(len(reader.pages) == m["page_count"], "PDF 总页数与映射不一致。")

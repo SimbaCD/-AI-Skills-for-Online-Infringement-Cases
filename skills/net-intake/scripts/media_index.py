@@ -3,6 +3,7 @@ import argparse
 import json
 import math
 import subprocess
+import sys
 import tempfile
 import wave
 from pathlib import Path
@@ -23,6 +24,7 @@ def read_pdf(path, force_ocr):
 
     pages = []
     engine = None
+    unavailable = None
     # Check for graphics even if the page already has a selectable text layer.
     graphical = [raw.FPDF_PAGEOBJ_IMAGE, raw.FPDF_PAGEOBJ_PATH,
                  raw.FPDF_PAGEOBJ_SHADING, raw.FPDF_PAGEOBJ_FORM]
@@ -38,17 +40,28 @@ def read_pdf(path, force_ocr):
                         textpage.close()
                     record = {"page": i + 1, "embedded_text": text}
                     if force_ocr or not text or any(page.get_objects(filter=graphical)):
-                        if engine is None:
-                            from rapidocr import RapidOCR
-                            engine = RapidOCR()
-                        image = Path(directory) / "page.png"
-                        bitmap = page.render(scale=200 / 72)
-                        try:
-                            with bitmap.to_pil() as rendered:
-                                rendered.save(image)
-                        finally:
-                            bitmap.close()
-                        record.update(render_dpi=200, lines=recognize_frame(image, engine))
+                        if engine is None and not unavailable:
+                            try:
+                                from rapidocr import RapidOCR
+                                engine = RapidOCR()
+                            except (ImportError, OSError, RuntimeError, ValueError) as exc:
+                                unavailable = "OCR 初始化失败：" + type(exc).__name__
+                        if unavailable:
+                            record["ocr_issue"] = unavailable
+                        else:
+                            try:
+                                image = Path(directory) / "page.png"
+                                bitmap = page.render(scale=200 / 72)
+                                try:
+                                    with bitmap.to_pil() as rendered:
+                                        rendered.save(image)
+                                finally:
+                                    bitmap.close()
+                                record.update(render_dpi=200, lines=recognize_frame(image, engine))
+                                if not record["lines"]:
+                                    record["ocr_issue"] = "未识别到图中文字，须核对原页"
+                            except (ImportError, OSError, RuntimeError, ValueError, pdfium.PdfiumError) as exc:
+                                record["ocr_issue"] = "本页识别失败：" + type(exc).__name__
                     pages.append(record)
                 finally:
                     page.close()
@@ -120,6 +133,13 @@ def main():
         data["lines"] = recognize_frame(path, RapidOCR())
     elif args.task == "pdf":
         data["pages"] = read_pdf(path, args.force_ocr)
+        pending = [p for p in data["pages"] if "ocr_issue" in p]
+        if pending:
+            data["review_status"] = "partial"
+            data["check_images"] = [p["page"] for p in pending if p["embedded_text"]]
+            data["no_text"] = [p["page"] for p in pending if not p["embedded_text"]]
+            print("读取不完整。已保留文字，须回看图形或重试 OCR 的页码：",
+                  data["check_images"], "未取得文字的页码：", data["no_text"], file=sys.stderr)
     else:
         if args.terms and not args.review:
             parser.error("--terms is only for a separately recorded review pass")

@@ -28,6 +28,8 @@ ESSENTIAL = {LICENSE, 'net-intake/scripts/github_update.py',
 NAMES = {'net-intake':'首次分析', 'net-assess':'全案分析', 'net-notice':'投诉与举报',
          'net-procedure':'禁令与保全', 'net-identity':'身份调查', 'net-pleadings':'起诉与证据册'}
 TITLE = '网络侵权纠纷办案工具套件'
+HELP = '遇到问题，可对助手说“帮我诊断网络侵权套件，生成脱敏反馈”。核对后由你自行提交到公开的 GitHub Issues。请勿附案卷或日志。'
+ISSUES = g.SOURCE + '/issues'
 
 
 def now():
@@ -64,52 +66,68 @@ def save(**changes):
 
 
 def first_use():
-    """一次展示独立问题，旧版已设置的检查计划不再询问。"""
-    skip = {'询问': False}
-    path = STORE / 'settings.json'
-    tools = STORE / 'tools-offered'
-    if STORE.resolve().is_relative_to(g.ROOT) or not all(
-            (g.ROOT / name / 'SKILL.md').is_file() for name in g.NAMES):
-        return skip
-    can_update = sys.platform == 'win32' and shutil.which('git') is not None
-    if tools.exists() and (path.exists() or not can_update):
-        return skip
-    questions = []
-    setup = False
-    try:
-        with install_lock():
-            if not tools.exists():
-                tools.touch(exist_ok=False)
-                setup = True
-            if can_update and not path.exists():
-                with path.open('x', encoding='utf-8') as stream:
-                    json.dump({'enabled': False, 'offered': True}, stream)
-                questions.append({'项目':'每周检查',
-                    '问题':'要开启每周更新检查吗？Windows 会每周到 GitHub 检查一次，发现新版时先问你是否安装。',
-                    '选项':['开启','不开启']})
-    except (ValueError, FileExistsError):
-        return skip
-    info = {}
-    if setup:
+    meta = g.manifest(read_local(g.INFO))
+    g.require(meta['repository'] == g.SOURCE, '套件来源不匹配。')
+    g.require(not STORE.resolve().is_relative_to(g.ROOT), '请分开安装和设置目录。')
+    prefs = (STORE/'writing-preferences.json').is_file()
+    tools = STORE / ('setup-3-' + meta['version'])
+    plan = STORE / 'settings.json'
+    can_schedule = sys.platform == 'win32' and shutil.which('git') is not None
+    if tools.is_file() and can_schedule and not plan.exists():
         try:
-            from setup_tools import inspect
-            info = inspect()
-        except (OSError, ImportError, ValueError, subprocess.SubprocessError):
-            info = {'说明':'本机检测未完成，请单独运行工具检查。'}
-        questions.insert(0,{'项目':'法律检索','问题':'缺少的检索服务用哪个渠道？',
-                            '选项':['先用公开资料','北大法宝','元典']})
-        missing={k:v['功能'] for k,v in info.get('本机检查',{}).items() if v['缺少']}
+            subprocess.run(['git','--version'], capture_output=True, check=True, timeout=10)
+        except (OSError, subprocess.SubprocessError):
+            can_schedule = False
+    if tools.is_file() and (plan.exists() or not can_schedule):
+        return {'询问':False,'有偏好设置':prefs}
+    info, questions = {}, []
+    if not tools.is_file():
+        missing_files, changed = [], []
+        for name, expected in meta['files'].items():
+            data = read_local(name)
+            if data is None:
+                missing_files.append(name)
+            elif g.fingerprint(name, data) != expected:
+                changed.append(name)
+        if missing_files:
+            return {'询问':False, '安装不完整':missing_files, '反馈说明':HELP, '反馈入口':ISSUES, '说明':'先从同一版本补齐缺件，保留本地修改，再重试。'}
+        local_code = [n for n in changed if n.endswith('.py')]
+        if local_code:
+            return {'询问':False, '需核对脚本':local_code, '反馈说明':HELP, '反馈入口':ISSUES, '说明':'本地脚本与版本清单不同，先核对差异再试用。'}
+        from setup_tools import verify, PACKAGES
+        info = verify(PACKAGES)
+        info['本地改动'] = changed
+        can_schedule = sys.platform == 'win32' and info['命令']['git']
+        if not info['命令']['git']:
+            info['更新检查'] = '未检测到 Git。需要更新功能时，经同意补装 Git 后再次检查。'
+        questions.append({'项目':'法律检索','问题':'缺少的检索服务用哪个渠道？',
+                           '选项':['先用公开资料','北大法宝','元典']})
+        if not (STORE/'templates-offered').exists():
+            questions.append({'项目':'个人模板','问题':'有常用的 Word 空白模板或脱敏样稿吗？可以在本机提取版式，先看预览再决定是否启用。',
+                              '选项':['使用内置模板','提供样稿','稍后设置']})
+        missing={k:v['功能'] for k,v in info.get('本机检查',{}).items() if v.get('试用') in ('缺少依赖','未通过')}
         speech=missing.pop('speech',None)
         if missing or speech:
             options=['、'.join(missing.values())] if missing else []
-            prompt='需要我补装哪些工具？'
+            prompt='哪些缺失或试用失败的工具需要补装或修复？'
             if speech:
                 options.append('以上功能及语音转写' if missing else '语音转写')
                 prompt+='语音转写可能需要额外下载数 GB 的模型和运行库。'
             if 'docs' in missing and len(missing)>1:
                 options.append('只配文书和证据册')
             questions.insert(0,{'项目':'本机工具','问题':prompt,'选项':options+['暂不安装']})
-    return {'询问': True, '问题列表':questions, '首次工具检查':info} if questions else skip
+    with install_lock():
+        if can_schedule and not plan.exists():
+            save(enabled=False, offered=True)
+            questions.append({'项目':'每周检查','问题':'要开启 GitHub 每周检查吗？安装新版和删除旧版备份将分开询问。',
+                              '选项':['开启','不开启']})
+        if info:
+            (STORE/'templates-offered').touch(exist_ok=True)
+            tools.touch(exist_ok=True)
+    result = {'询问':bool(questions), '问题列表':questions, '首次工具检查':info, '有偏好设置':prefs}
+    if info:
+        result.update(反馈说明=HELP, 反馈入口=ISSUES)
+    return result
 
 
 # 任务只在本用户已登录时运行。路径和用户选择通过进程环境传递。
@@ -217,6 +235,70 @@ def install_lock():
         yield
 
 
+def cleanup_receipt(backup, changes):
+    files = {'旧版/'+name: sha256(data).hexdigest()
+             for name, (data, _) in changes.items() if data is not None}
+    files['新增文件.json'] = sha256((backup/'新增文件.json').read_bytes()).hexdigest()
+    raw = json.dumps(dict(backup=backup.name, files=files,
+                         installed=sha256(changes[g.INFO][1]).hexdigest()),
+                     ensure_ascii=False, sort_keys=True).encode()
+    ticket = sha256(raw).hexdigest()
+    replace_file(STORE/'receipts'/(ticket+'.json'), raw)
+    return ticket
+
+
+def cleanup(ticket, *, confirmed=False):
+    g.require(re.fullmatch('[a-f0-9]{64}', ticket), '请指定本次更新返回的完整清理编号。')
+    g.require(STORE.is_absolute() and STORE.resolve() == STORE and
+              not STORE.resolve().is_relative_to(g.ROOT), '备份位置异常。')
+    with install_lock():
+        receipt = checked_path(STORE, 'receipts/'+ticket+'.json')
+        raw = receipt.read_bytes()
+        g.require(sha256(raw).hexdigest() == ticket, '清理记录已变化，请保留备份。')
+        item = json.loads(raw)
+        name = item['backup']
+        g.require(re.fullmatch(r'\d{8}-\d{6}-\d{6}-(?:未发布|'+g.TAG+r')', name), '备份名称异常。')
+        installed = read_local(g.INFO)
+        g.require(sha256(installed).hexdigest() == item['installed'], '当前版本已变化，请保留备份。')
+        current = g.manifest(installed)
+        prefix = 'backups/'+name+'/'
+        old = g.manifest(checked_path(STORE, prefix+'旧版/'+g.INFO).read_bytes())
+        g.require(old['repository'] == current['repository'] == g.SOURCE
+                  and name.endswith('-'+old['version']), '备份与套件不符。')
+        allowed = {'旧版/'+n for n in old['files']} | {'旧版/'+g.INFO,'新增文件.json'}
+        files = item['files']
+        g.require('旧版/'+g.INFO in files and set(files) <= allowed, '清理清单包含非套件文件。')
+        planned = []
+        for rel, expected in files.items():
+            path = checked_path(STORE, prefix+rel)
+            g.require(path.is_file() and sha256(path.read_bytes()).hexdigest() == expected,
+                      '旧版备份缺失或内容有变，不清理：'+rel)
+            if rel.startswith('旧版/'):
+                local = rel.removeprefix('旧版/')
+                data = read_local(local)
+                if local != g.INFO:
+                    g.require((g.fingerprint(local, data) if data is not None else None)
+                              == current['files'].get(local), '新版文件有变，请保留备份：'+local)
+            planned.append((rel, path, expected))
+        report = dict(旧版=old['version'], 新版=current['version'], 备份=str(STORE/prefix),
+                      旧版文件数=len(planned)-1, 已清理=False)
+        if not confirmed:
+            return report
+        for rel, path, expected in planned:
+            g.require(checked_path(STORE, prefix+rel) == path and
+                      sha256(path.read_bytes()).hexdigest() == expected, '清理期间文件变化，已停止。')
+            path.unlink()
+        receipt.unlink()
+        root = STORE / prefix
+        dirs = {p for _, file, _ in planned for p in file.parents if p.is_relative_to(root)}
+        for p in sorted(dirs, key=lambda x: len(x.parts), reverse=True):
+            try:
+                p.rmdir()
+            except OSError:
+                pass
+        return dict(report, 已清理=True, 保留其他文件=root.exists())
+
+
 def apply_release(folder, version):
     old_info, new_info = read_local(g.INFO), (folder/g.INFO).read_bytes()
     old, new = g.manifest(old_info), g.manifest(new_info)
@@ -268,6 +350,7 @@ def apply_release(folder, version):
             done.append(name)
         for name, (_, target) in changes.items():
             g.require(read_local(name) == target, '安装后核对未通过。')
+        ticket = cleanup_receipt(backup, changes)
     except Exception as exc:
         pending = []
         for name in reversed(done):
@@ -285,7 +368,9 @@ def apply_release(folder, version):
         if pending:
             raise ValueError('恢复未完成，请检查备份 '+str(backup)+'\n'+'\n'.join(pending)) from exc
         raise ValueError('安装中断，本次已写入的改动已撤回。请关闭占用文件后重试。') from exc
-    return dict(已安装=version, 保留本地模板=own, 新版模板另存=list(defaults), 备份=str(backup))
+    return dict(已安装=version, 旧版=old['version'], 保留本地模板=own, 新版模板另存=list(defaults),
+                备份=str(backup), 清理编号=ticket, 旧版文件数=sum(a is not None for a,b in changes.values()),
+                提示='请单独询问是否删除本次旧版备份。未明确同意时保留。')
 
 
 def install(version, expect, generation=None):
@@ -316,8 +401,8 @@ def details(item):
     counts = f"修改 {len(item['变更'])} 个文件，新增 {len(item['新增'])} 个，移除 {len(item['移除'])} 个。"
     local = f'检测到 {own} 份有本地改动的 Word 模板，将保留原状。' if own else '更新前会备份被替换的文件。'
     return '\n\n'.join(filter(None, [headline+counts, '发布说明\n'+notes if notes else '',
-                    local+' 如本地脚本或说明与新版冲突，将停止安装。',
-                    '来源  SimbaCD / -AI-Skills-for-Online-Infringement-Cases\n提交  '+item['提交'][:12]]))
+                    item.get('平台资料'), local+' 如本地脚本或说明与新版冲突，将停止安装。',
+                    '来源  SimbaCD / -AI-Skills-for-Online-Infringement-Cases\n提交  '+item['提交']]))
 
 
 def message(text, flags=0):
@@ -383,7 +468,7 @@ def poll():
     try:
         item = g.check(SimpleNamespace(url=None, stage=None, expect=None, newer_only=True))
         if item['状态'] != '有新版':
-            result = item['状态']
+            result = item['状态']+'。'+item['平台资料']
         else:
             ver, commit = item['远端'], item['提交']
             token = ver+'@'+commit
@@ -404,7 +489,20 @@ def poll():
                     extra = f"保留本地模板 {len(answer['保留本地模板'])} 份。"
                     if answer['新版模板另存']:
                         extra += '新版模板已另存至备份目录中的“新版模板”。'
-                    message(result+'。请重新打开对话。\n'+extra+'\n备份目录\n'+answer['备份'], 0x40)
+                    prompt = result+'。'+extra+'\n'
+                    prompt += ('是否删除本次更新前的 '+answer['旧版']+' 备份（'
+                               +str(answer['旧版文件数'])+' 个旧文件及恢复清单）？\n'
+                               +answer['备份']+'\n删除后无法用这份备份恢复。个人模板和其他备份不受影响。'
+                               +'\n选择“否”或取消将保留备份。')
+                    if message(prompt, 3|0x100|0x20) == 6:
+                        try:
+                            cleanup(answer['清理编号'], confirmed=True)
+                            result += '，本次旧版备份已清理'
+                        except Exception as exc:
+                            result += '，清理未完成。'+error_text(exc)+' 请查看 '+answer['备份']
+                    else:
+                        result += '，已保留备份 '+answer['备份']
+                    message(result+'。请重新打开对话。', 0x40)
                 elif decision == 'skip':
                     save(skip=token)
                     result = '已跳过 '+ver
@@ -413,7 +511,7 @@ def poll():
     except Exception as exc:
         result = error_text(exc)
         if approved:
-            message(result, 0x30)
+            message(result+'\n\n'+HELP+'\n'+ISSUES, 0x30)
         save(last=now(), result=result)
         raise
     save(last=now(), result=result)
@@ -433,6 +531,10 @@ def main():
     manual = sub.add_parser('install', help='安装用户已确认的具体正式版本')
     manual.add_argument('--version', required=True)
     manual.add_argument('--expect', required=True)
+    show = sub.add_parser('backup', help='查看此次旧版备份及清理范围，不删除')
+    show.add_argument('ticket')
+    remove = sub.add_parser('cleanup', help='用户另行同意后，只清理本次旧版备份')
+    remove.add_argument('--confirm', required=True, help='用户已确认的完整清理编号')
     a = parser.parse_args()
     try:
         if a.action == 'first-use':
@@ -441,6 +543,10 @@ def main():
             answer = poll()
         elif a.action == 'install':
             answer = install(a.version, a.expect)
+        elif a.action == 'backup':
+            answer = cleanup(a.ticket)
+        elif a.action == 'cleanup':
+            answer = cleanup(a.confirm, confirmed=True)
         elif a.action == 'enable':
             answer = configure(a.action, a.days, a.hour)
         else:
@@ -449,7 +555,7 @@ def main():
             print(json.dumps(answer, ensure_ascii=False, indent=2))
     except Exception as exc:
         if sys.stderr:
-            print(error_text(exc), file=sys.stderr)
+            print(error_text(exc), HELP, ISSUES, sep='\n', file=sys.stderr)
         return 1
     return 0
 

@@ -73,9 +73,8 @@ def complaint(data):
     add("案由：〔案由〕", 案由=cause)
     add()
     add("诉讼请求：")
-    for n, value in enumerate(lines(data, "诉讼请求"), 1):
-        check(not common["NUM"].match(value), "程序按原版式编号，诉请正文不要预加序号")
-        add("〔诉讼请求〕", 诉讼请求=f"{n}.{value}")
+    for value in common["numbered"](lines(data, "诉讼请求"), complaint=True):
+        add("〔诉讼请求〕", 诉讼请求=value)
     add()
     add("事实与理由：")
     for value in lines(data, "事实与理由"):

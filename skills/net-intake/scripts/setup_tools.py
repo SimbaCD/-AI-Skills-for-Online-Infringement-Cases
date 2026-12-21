@@ -108,7 +108,13 @@ def model():
 
 def inspect():
     choices=inventory()
-    tools={k:bool(shutil.which(k)) for k in ('ffmpeg','ffprobe','git')}
+    tools = {}
+    for name in ('ffmpeg','ffprobe','git'):
+        try:
+            execute([name,'--version' if name=='git' else '-version'], seconds=10)
+            tools[name] = True
+        except (OSError, subprocess.SubprocessError):
+            tools[name] = False
     data={}
     for k,(exe,missing) in choices.items():
         needs=missing[k].copy()
@@ -164,7 +170,7 @@ def install(groups, download_model=False, repair=False):
 
 def verify(groups):
     result=inspect()
-    result['说明']='只验证所选功能。法规、案例和网页访问由当前助手检查。'
+    result['说明']='只验证所选功能。法规、案例和网页访问由当前助手检查。未试用代表尚未核实。'
     for group in groups:
         row=result['本机检查'][group]
         if row['缺少']:
@@ -177,7 +183,13 @@ def verify(groups):
                     f=Path(temp)/'sample.mp4'
                     execute(['ffmpeg','-nostdin','-loglevel','error','-f','lavfi','-i',
                              'color=c=blue:s=320x240:d=1','-c:v','mpeg4',f],cwd=temp)
-                    execute(cmd+[HERE/'read_video.py',f,'--at','0.2','--out',Path(temp)/'frames'],cwd=temp)
+                    preview = Path(temp)/'overview'
+                    review = Path(temp)/'review'
+                    execute(cmd+[HERE/'read_video.py',f,'--overview','--out',preview],cwd=temp)
+                    execute(cmd+[HERE/'read_video.py',f,'--review','0','0.2','--out',review],cwd=temp)
+                    index = json.loads((review/'review.json').read_text(encoding='utf-8'))
+                    if not (preview/'overview.jpg').is_file() or not index['frames']:
+                        raise ValueError('缺少视频总览或复核画面')
                 elif group=='speech':
                     execute(['ffmpeg','-version'],cwd=temp)
                     row['模型']=str(model())
@@ -185,8 +197,9 @@ def verify(groups):
                 else:
                     execute(cmd+['-c',DOC_TEST if group=='docs' else OCR_TEST],180,temp)
                 row['试用']='通过' if group!='speech' else '本地模型加载和推理通过，未测试实际录音'
-        except (OSError,subprocess.SubprocessError):
+        except (OSError,subprocess.SubprocessError,ValueError,KeyError) as exc:
             row['试用']='未通过'
+            row['原因']=type(exc).__name__
     return result
 
 

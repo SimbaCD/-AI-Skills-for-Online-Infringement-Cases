@@ -1,4 +1,3 @@
-# 仅跟踪本套件列出的文件。增加文件前核对内容和文档属性。
 *
 !/skills/
 !/skills/net-assess/
@@ -23,9 +22,13 @@
 !/skills/net-procedure/references/
 !/skills/net-procedure/scripts/
 !/.gitignore
+!/.github/
+!/.github/ISSUE_TEMPLATE/
+!/.github/ISSUE_TEMPLATE/feedback.yml
 !/CHANGELOG.md
 !/LICENSE.md
 !/README.md
+
 !/requirements.txt
 !/skills/net-assess/references/办案场景.md
 !/skills/net-assess/scripts/draw_timeline.py
@@ -45,6 +48,9 @@
 !/skills/net-identity/scripts/render_filing.py
 !/skills/net-identity/SKILL.md
 !/skills/net-intake/references/LICENSE.md
+!/skills/net-intake/references/个人模板.md
+!/skills/net-intake/references/写作偏好.md
+!/skills/net-intake/references/故障反馈.md
 !/skills/net-intake/references/办案依据.md
 !/skills/net-intake/references/案件事实与原文.md
 !/skills/net-intake/references/版本.json
@@ -58,6 +64,9 @@
 !/skills/net-intake/scripts/setup_tools.py
 !/skills/net-intake/scripts/setup_mcp.py
 !/skills/net-intake/scripts/update_manager.py
+!/skills/net-intake/scripts/user_templates.py
+!/skills/net-intake/scripts/preferences.py
+!/skills/net-intake/scripts/feedback.py
 !/skills/net-intake/SKILL.md
 !/skills/net-notice/assets/平台律师函模板.docx
 !/skills/net-notice/references/平台入口与官方模板.md
